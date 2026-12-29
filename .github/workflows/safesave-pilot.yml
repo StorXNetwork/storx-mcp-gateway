@@ -1,0 +1,40 @@
+name: SafeSave pilot tests
+on:
+  push:
+    paths:
+      - "safesave-pilot/**"
+      - ".github/workflows/safesave-pilot.yml"
+  pull_request:
+    paths:
+      - "safesave-pilot/**"
+      - ".github/workflows/safesave-pilot.yml"
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: safesave-pilot
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -r requirements.lock
+      - run: python -m pip install --no-deps .
+      - run: python -m pip check
+      - run: python -m safesave demo
+      - run: python -m unittest discover -s tests -v
+      - run: node --test tests/js.test.mjs
+      - run: python -m pip install bandit==1.9.4 pip-audit==2.10.1
+      - run: python -m bandit -r safesave examples -q
+      - run: python -m pip_audit -r requirements.lock --progress-spinner off

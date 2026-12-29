@@ -18,7 +18,7 @@ Verified rejection of malformed and traversal filenames, empty/oversized inputs,
 
 No real credentials, production customer data or live StorX uploads were used. Provider support for conditional writes and scoped permissions is not established by SDK stubs. Mass production use is blocked pending the checklist in SECURITY.md, per-account controls and independent security review.
 
-Reproduce:
+Reproduce with Python 3.12 or newer (Python 3.11 is not supported by the lock):
 ```sh
 python -m pip install -r requirements.lock
 python -m unittest discover -s tests -v
@@ -27,3 +27,11 @@ python -m pip install bandit==1.9.4 pip-audit==2.10.1
 python -m bandit -r safesave examples -q
 python -m pip_audit -r requirements.lock --progress-spinner off
 ```
+
+## Runtime compatibility follow-up — 29 December 2026
+
+Reproduced the reported Python 3.11 incompatibility in the dependency metadata: the locked `rpds-py==2026.12.2` declares `Requires-Python: >=3.12`. Package metadata, setup instructions, and CI now agree. No dependency versions or application logic were changed.
+
+Fresh isolated Linux environments with Python 3.12.16 and 3.13.5 installed the complete 36-package lock, installed the local package, passed dependency consistency checks, and ran the CLI demo, 30 Python tests and 4 JavaScript tests on each runtime (Node.js 24.24.0). The package and dependency minimum versions were verified. Python 3.13 emitted existing SQLite connection ResourceWarnings; tests passed, but connection lifecycle merits separate review. No live StorX tests or production data were used. This does not replace independent staging/security acceptance.
+
+Bandit 1.9.4 completed with no findings; pip-audit 2.10.1 reported no known vulnerabilities in the unchanged 36-package lock on 29 December. These scans are not a pentest or guarantee of security.

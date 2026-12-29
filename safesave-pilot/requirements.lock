@@ -1,4 +1,5 @@
-# Resolved and audited dependency versions; regenerate and re-audit before release.
+# Resolved dependency versions for Python 3.12+; regenerate and re-audit before release.
+# rpds-py==2026.12.2 requires Python >=3.12.
 annotated-types==0.8.0
 anyio==4.16.0
 attrs==26.1.0

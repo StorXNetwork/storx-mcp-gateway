@@ -3,10 +3,10 @@
 Please test this code separately in an isolated staging environment before accepting the pull request. The previous independent prototype's local report records 30 Python + 4 JavaScript tests passed, zero Bandit findings, and zero known vulnerabilities in 36 resolved dependencies after upgrading MCP to 1.30.0. These are prior local results, not independently verified staging/production results.
 
 ## Reproduce
-From the fork's `feature/storx-ai-safesave-pilot` branch:
+From the checkout of the proposed revision. Use Python 3.12 or newer:
 ```sh
 cd safesave-pilot
-python -m venv .venv
+python3.12 -m venv .venv
 # activate the environment appropriate to your OS
 python -m pip install -r requirements.lock
 python -m safesave demo
@@ -23,7 +23,7 @@ Use synthetic files and specifically authorized, disposable staging vault(s). Do
 | Area | Suggested parameters | Expected |
 | --- | --- | --- |
 | Local demo | No credentials; disconnected network | Local receipt and hash match; no remote traffic |
-| OS/runtime | Linux, Windows, macOS; Python 3.11–3.13, current patched Node.js | Clean install; SDK/CLI/MCP workflows work |
+| OS/runtime | Linux, Windows, macOS; Python 3.12 and 3.13, current patched Node.js | Clean install; SDK/CLI/MCP workflows work |
 | File sizes | 0 B, 1 B, 1 KiB, 1 MiB, 25 MiB, 25 MiB + 1 B | Empty and over-limit fail; valid sizes intact |
 | File types | TXT, MD, JSON, CSV, PDF, PNG, JPEG, WebP, MP4, ZIP; disallowed filename/extensions | Allow only expected types; scan content separately |
 | Filename validation | Duplicate names, Unicode, traversal, reserved names, malformed/long names | Unique keys; invalid input rejected |
