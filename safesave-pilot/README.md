@@ -6,13 +6,13 @@ This isolated companion pilot (separate from the existing Node.js gateway) imple
 
 ## Get started in 3 steps
 
-Requires Python 3.11+; use a current patched Python version. Node.js is optional for the JavaScript example. On Windows use PowerShell and `python` instead of `python3`.
+Requires Python 3.12 or newer; use a current patched Python 3.12 or 3.13 release for the pilot. The pinned dependency lock cannot install on Python 3.11. Node.js is optional for the JavaScript example. On Windows use PowerShell and `py -3.12 -m venv .venv` in place of the Unix venv command.
 
 1. Open a terminal and download the project:
    ```sh
-   git clone --branch feature/storx-ai-safesave-pilot https://github.com/rikAIAGENT/storx-mcp-gateway.git
+   git clone https://github.com/StorXNetwork/storx-mcp-gateway.git
    cd storx-mcp-gateway/safesave-pilot
-   python3 -m venv .venv
+   python3.12 -m venv .venv
    source .venv/bin/activate
    python -m pip install -r requirements.lock
    ```

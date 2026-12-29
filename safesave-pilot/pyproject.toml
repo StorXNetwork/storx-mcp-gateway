@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 name = "storx-ai-safesave"
 version = "0.1.0"
 description = "Local upload-only AI storage connector for StorX"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = ["boto3==1.45.8", "mcp==1.30.0"]
 license = "MIT"
 [project.scripts]
