@@ -1,7 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { createStorxClient, getJson, putJson } from './storx.mjs';
 
 function sha256(payload) {
   return createHash('sha256').update(payload).digest('hex');
@@ -25,39 +23,40 @@ function canonicalize(obj) {
 }
 
 /**
- * ProofStore - local pilot store for verifiable evidence of AI agent
- * transactions (issue #7): signed authorizations and transaction evidence
- * with hashes, timestamps and metadata, authorized sharing with grantees,
- * export, and optional external hash anchoring.
+ * ProofStore - verifiable evidence for AI agent transactions (issue #7):
+ * signed authorizations and transaction evidence with hashes, timestamps
+ * and metadata, authorized sharing with grantees, export, and optional
+ * external hash anchoring.
  *
  * Important, per the issue: a recorded hash proves the evidence has not
  * been altered since it was stored — it is not, by itself, legal proof of
  * the underlying transaction. Every export carries that disclaimer.
  *
- * Demo-mode only: evidence lives in a JSON ledger on local disk, not in a
- * StorX bucket, following the same pattern as safesave-pilot.
+ * Backed by a real StorX bucket via the S3-compatible API (same client
+ * pattern as index.js). Evidence and share grants each live as one JSON
+ * object (`${prefix}/ledger.json`, `${prefix}/grants.json`) in the bucket.
  */
 export class ProofStore {
-  constructor(rootDir) {
-    this.rootDir = rootDir;
-    this.ledgerPath = join(rootDir, 'ledger.json');
-    this.grantsPath = join(rootDir, 'grants.json');
+  constructor(bucket, { prefix = 'ai-proof', client } = {}) {
+    if (!bucket) throw new Error('bucket is required');
+    this.bucket = bucket;
+    this.prefix = prefix;
+    this.ledgerKey = `${prefix}/ledger.json`;
+    this.grantsKey = `${prefix}/grants.json`;
+    this._client = client;
   }
 
-  async _ensureRoot() {
-    if (!existsSync(this.rootDir)) await mkdir(this.rootDir, { recursive: true });
+  get client() {
+    if (!this._client) this._client = createStorxClient();
+    return this._client;
   }
 
-  async _loadJson(path) {
-    await this._ensureRoot();
-    if (!existsSync(path)) return [];
-    const raw = await readFile(path, 'utf8');
-    return raw.trim() ? JSON.parse(raw) : [];
+  async _loadJson(key) {
+    return (await getJson(this.client, this.bucket, key)) ?? [];
   }
 
-  async _saveJson(path, data) {
-    await this._ensureRoot();
-    await writeFile(path, JSON.stringify(data, null, 2), 'utf8');
+  async _saveJson(key, data) {
+    await putJson(this.client, this.bucket, key, data);
   }
 
   /** Record signed evidence of an agent transaction/authorization. */
@@ -76,19 +75,19 @@ export class ProofStore {
       ...body,
     };
 
-    const ledger = await this._loadJson(this.ledgerPath);
+    const ledger = await this._loadJson(this.ledgerKey);
     ledger.push(entry);
-    await this._saveJson(this.ledgerPath, ledger);
+    await this._saveJson(this.ledgerKey, ledger);
     return entry;
   }
 
   async get(id) {
-    const ledger = await this._loadJson(this.ledgerPath);
+    const ledger = await this._loadJson(this.ledgerKey);
     return ledger.find((e) => e.id === id) ?? null;
   }
 
   async list({ agentId, transactionType } = {}) {
-    let ledger = await this._loadJson(this.ledgerPath);
+    let ledger = await this._loadJson(this.ledgerKey);
     if (agentId) ledger = ledger.filter((e) => e.agentId === agentId);
     if (transactionType) ledger = ledger.filter((e) => e.transactionType === transactionType);
     return ledger;
@@ -105,11 +104,11 @@ export class ProofStore {
 
   /** Optional external anchoring: record a reference to an external, independently-verifiable anchor. */
   async anchor(id, anchorRef) {
-    const ledger = await this._loadJson(this.ledgerPath);
+    const ledger = await this._loadJson(this.ledgerKey);
     const entry = ledger.find((e) => e.id === id);
     if (!entry) throw new Error('evidence not found');
     entry.anchor = { ref: anchorRef, anchoredAt: new Date().toISOString() };
-    await this._saveJson(this.ledgerPath, ledger);
+    await this._saveJson(this.ledgerKey, ledger);
     return entry;
   }
 
@@ -119,7 +118,7 @@ export class ProofStore {
     if (!entry) throw new Error('evidence not found');
     if (!grantee) throw new Error('grantee is required');
 
-    const grants = await this._loadJson(this.grantsPath);
+    const grants = await this._loadJson(this.grantsKey);
     const grant = {
       token: randomUUID(),
       evidenceId: id,
@@ -129,22 +128,22 @@ export class ProofStore {
       revoked: false,
     };
     grants.push(grant);
-    await this._saveJson(this.grantsPath, grants);
+    await this._saveJson(this.grantsKey, grants);
     return grant;
   }
 
   async revokeShare(token) {
-    const grants = await this._loadJson(this.grantsPath);
+    const grants = await this._loadJson(this.grantsKey);
     const grant = grants.find((g) => g.token === token);
     if (!grant) return false;
     grant.revoked = true;
-    await this._saveJson(this.grantsPath, grants);
+    await this._saveJson(this.grantsKey, grants);
     return true;
   }
 
   /** Resolve a share token to its evidence, honoring revocation and expiry. */
   async resolveShare(token) {
-    const grants = await this._loadJson(this.grantsPath);
+    const grants = await this._loadJson(this.grantsKey);
     const grant = grants.find((g) => g.token === token);
     if (!grant) return { valid: false, reason: 'not_found' };
     if (grant.revoked) return { valid: false, reason: 'revoked' };

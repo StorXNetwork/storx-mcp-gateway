@@ -13,19 +13,27 @@ disclaimer alongside the data.
 
 ## Status
 
-Pilot / demo mode only, following the same pattern as `safesave-pilot/`:
-evidence and share grants live in local JSON files
-(`~/.storx-ai-proof-pilot/` by default, override with `AI_PROOF_ROOT`). Not
-wired to a live StorX bucket, not integrated into the main gateway
-(`index.js`), and external anchoring only records a reference string — it
-does not itself submit anything to an external ledger.
+Backed by a real StorX bucket via the S3-compatible API — the same
+`S3Client`/credentials pattern as `index.js`. Evidence and share grants
+each live as one JSON object (`<prefix>/ledger.json`,
+`<prefix>/grants.json`) in the bucket. Not integrated into the main
+gateway (`index.js`), and external anchoring only records a reference
+string — it does not itself submit anything to an external ledger.
+
+Configuration (env vars, same `.env` as the main gateway):
+- `STORX_ACCESS_KEY` / `STORX_SECRET_KEY` — required.
+- `STORX_ENDPOINT` — defaults to `https://gateway.storx.io`.
+- `STORX_BUCKET` — defaults to `ai-storage-pilots` (shared across all 8 pilots).
+- `AI_PROOF_PREFIX` — defaults to `ai-proof` (key prefix inside the bucket).
 
 ## Layout
 
+- `src/storx.mjs` — StorX S3 client + get/put JSON helpers.
 - `src/core.mjs` — `ProofStore` class.
 - `src/mcp_server.mjs` — MCP server exposing `proof_record`, `proof_get`,
   `proof_list`, `proof_verify`, `proof_anchor`, `proof_share`,
   `proof_revoke_share`, `proof_resolve_share`, `proof_export` over stdio.
+- `test/fakeS3.mjs` — in-memory fake S3 client so tests run with no network/credentials.
 - `test/core.test.mjs` — unit tests (`node --test test/*.test.mjs`).
 
 ## Usage

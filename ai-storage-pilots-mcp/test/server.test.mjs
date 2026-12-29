@@ -1,24 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { FakeS3Client } from './fakeS3.mjs';
 
-// Point every pilot's store at an isolated temp directory before the
-// server module (which constructs the stores at import time) is loaded.
-const tmp = await mkdtemp(join(tmpdir(), 'ai-storage-pilots-mcp-test-'));
-process.env.RECEIPTVAULT_ROOT = join(tmp, 'receiptvault');
-process.env.AI_MEMORY_ROOT = join(tmp, 'memory');
-process.env.AI_BACKUP_ROOT = join(tmp, 'backup');
-process.env.MERCHANTHUB_ROOT = join(tmp, 'merchanthub');
-process.env.AI_PROOF_ROOT = join(tmp, 'proof');
-process.env.FILEDROP_ROOT = join(tmp, 'filedrop');
-process.env.KNOWLEDGEVAULT_ROOT = join(tmp, 'kv');
-process.env.DATAMARKET_ROOT = join(tmp, 'dataset');
+import { ReceiptVault } from '../../receiptvault-pilot/src/core.mjs';
+import { AgentMemory } from '../../ai-memory-pilot/src/core.mjs';
+import { BackupManager } from '../../ai-backup-pilot/src/core.mjs';
+import { ProductCatalog } from '../../merchanthub-pilot/src/core.mjs';
+import { ProofStore } from '../../ai-proof-pilot/src/core.mjs';
+import { FileDrop } from '../../filedrop-pilot/src/core.mjs';
+import { KnowledgeVault } from '../../knowledgevault-pilot/src/core.mjs';
+import { DataMarket } from '../../datamarket-pilot/src/core.mjs';
 
 const { TOOLS, HANDLERS, stores, createServer } = await import('../src/server.mjs');
 
-test.after(() => rm(tmp, { recursive: true, force: true }));
+// Swap every store for one backed by an in-memory fake S3 client, so these
+// tests need no real network/credentials. HANDLERS looks up stores.<name>
+// at call time, so mutating the properties on the shared `stores` object
+// is enough — no need to touch server.mjs itself.
+const client = new FakeS3Client();
+const bucket = 'test-bucket';
+stores.receiptvault = new ReceiptVault(bucket, { prefix: 'receiptvault', client });
+stores.memory = new AgentMemory(bucket, { prefix: 'ai-memory', client });
+stores.backup = new BackupManager(bucket, { prefix: 'ai-backup', client });
+stores.catalog = new ProductCatalog(bucket, { prefix: 'merchanthub', client });
+stores.proof = new ProofStore(bucket, { prefix: 'ai-proof', client });
+stores.filedrop = new FileDrop(bucket, { prefix: 'filedrop', client });
+stores.kv = new KnowledgeVault(bucket, { prefix: 'knowledgevault', client });
+stores.dataset = new DataMarket(bucket, { prefix: 'datamarket', client });
 
 test('every tool name is unique across all 8 pilots', () => {
   const names = TOOLS.map((t) => t.name);

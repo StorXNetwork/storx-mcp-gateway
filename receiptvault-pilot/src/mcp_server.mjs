@@ -7,12 +7,11 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { ReceiptVault } from './core.mjs';
 
-const rootDir = process.env.RECEIPTVAULT_ROOT || join(homedir(), '.storx-receiptvault-pilot');
-const vault = new ReceiptVault(rootDir);
+const bucket = process.env.STORX_BUCKET || 'ai-storage-pilots';
+const prefix = process.env.RECEIPTVAULT_PREFIX || 'receiptvault';
+const vault = new ReceiptVault(bucket, { prefix });
 
 const TOOLS = [
   {
@@ -110,4 +109,4 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error(`ai-receiptvault-pilot MCP server running (store: ${rootDir})`);
+console.error(`ai-receiptvault-pilot MCP server running (bucket: ${bucket}, prefix: ${prefix})`);

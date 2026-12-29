@@ -7,10 +7,6 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { homedir } from 'node:os';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
 import { ReceiptVault } from '../../receiptvault-pilot/src/core.mjs';
 import { AgentMemory } from '../../ai-memory-pilot/src/core.mjs';
 import { BackupManager } from '../../ai-backup-pilot/src/core.mjs';
@@ -20,17 +16,15 @@ import { FileDrop } from '../../filedrop-pilot/src/core.mjs';
 import { KnowledgeVault } from '../../knowledgevault-pilot/src/core.mjs';
 import { DataMarket } from '../../datamarket-pilot/src/core.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-
 /**
  * Single unified MCP server combining every pilot module (issues #3-#10)
  * into one process, so a single MCP connection can exercise all of them
  * instead of launching eight separate servers.
  *
- * Each pilot keeps its own independent on-disk store (same env var names
- * as its standalone server, so nothing changes for anyone already using
- * one directly), and its own tool name prefix, so there is no overlap
- * between them:
+ * Each pilot keeps its own independent StorX bucket key prefix (same env
+ * var names as its standalone server, so nothing changes for anyone
+ * already using one directly), and its own tool name prefix, so there is
+ * no overlap between them:
  *   receipt_*   -> AI ReceiptVault   (#3)
  *   memory_*    -> AI Memory         (#4)
  *   backup_*    -> AI Backup         (#5)
@@ -40,19 +34,21 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
  *   kv_*        -> AI Knowledge Vault(#9)
  *   dataset_*   -> AI DataMarket     (#10)
  *
- * Demo-mode only, same as every pilot it wraps: local disk, no network,
- * not wired into the main gateway (index.js).
+ * Backed by a real StorX bucket via the S3-compatible API (same client
+ * pattern as index.js), not integrated into the main gateway (index.js).
  */
 
+const bucket = process.env.STORX_BUCKET || 'ai-storage-pilots';
+
 const stores = {
-  receiptvault: new ReceiptVault(process.env.RECEIPTVAULT_ROOT || join(homedir(), '.storx-receiptvault-pilot')),
-  memory: new AgentMemory(process.env.AI_MEMORY_ROOT || join(homedir(), '.storx-ai-memory-pilot')),
-  backup: new BackupManager(process.env.AI_BACKUP_ROOT || join(homedir(), '.storx-ai-backup-pilot')),
-  catalog: new ProductCatalog(process.env.MERCHANTHUB_ROOT || join(homedir(), '.storx-merchanthub-pilot')),
-  proof: new ProofStore(process.env.AI_PROOF_ROOT || join(homedir(), '.storx-ai-proof-pilot')),
-  filedrop: new FileDrop(process.env.FILEDROP_ROOT || join(homedir(), '.storx-filedrop-pilot')),
-  kv: new KnowledgeVault(process.env.KNOWLEDGEVAULT_ROOT || join(homedir(), '.storx-knowledgevault-pilot')),
-  dataset: new DataMarket(process.env.DATAMARKET_ROOT || join(homedir(), '.storx-datamarket-pilot')),
+  receiptvault: new ReceiptVault(bucket, { prefix: process.env.RECEIPTVAULT_PREFIX || 'receiptvault' }),
+  memory: new AgentMemory(bucket, { prefix: process.env.AI_MEMORY_PREFIX || 'ai-memory' }),
+  backup: new BackupManager(bucket, { prefix: process.env.AI_BACKUP_PREFIX || 'ai-backup' }),
+  catalog: new ProductCatalog(bucket, { prefix: process.env.MERCHANTHUB_PREFIX || 'merchanthub' }),
+  proof: new ProofStore(bucket, { prefix: process.env.AI_PROOF_PREFIX || 'ai-proof' }),
+  filedrop: new FileDrop(bucket, { prefix: process.env.FILEDROP_PREFIX || 'filedrop' }),
+  kv: new KnowledgeVault(bucket, { prefix: process.env.KNOWLEDGEVAULT_PREFIX || 'knowledgevault' }),
+  dataset: new DataMarket(bucket, { prefix: process.env.DATAMARKET_PREFIX || 'datamarket' }),
 };
 
 const TOOLS = [

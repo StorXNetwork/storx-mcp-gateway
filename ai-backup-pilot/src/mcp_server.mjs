@@ -7,12 +7,11 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { BackupManager } from './core.mjs';
 
-const rootDir = process.env.AI_BACKUP_ROOT || join(homedir(), '.storx-ai-backup-pilot');
-const backups = new BackupManager(rootDir);
+const bucket = process.env.STORX_BUCKET || 'ai-storage-pilots';
+const prefix = process.env.AI_BACKUP_PREFIX || 'ai-backup';
+const backups = new BackupManager(bucket, { prefix });
 
 const TOOLS = [
   {
@@ -109,4 +108,4 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error(`ai-backup-pilot MCP server running (store: ${rootDir})`);
+console.error(`ai-backup-pilot MCP server running (bucket: ${bucket}, prefix: ${prefix})`);

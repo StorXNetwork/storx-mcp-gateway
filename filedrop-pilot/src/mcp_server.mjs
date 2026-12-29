@@ -7,12 +7,11 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { FileDrop } from './core.mjs';
 
-const rootDir = process.env.FILEDROP_ROOT || join(homedir(), '.storx-filedrop-pilot');
-const filedrop = new FileDrop(rootDir);
+const bucket = process.env.STORX_BUCKET || 'ai-storage-pilots';
+const prefix = process.env.FILEDROP_PREFIX || 'filedrop';
+const filedrop = new FileDrop(bucket, { prefix });
 
 const TOOLS = [
   {
@@ -101,4 +100,4 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error(`ai-filedrop-pilot MCP server running (store: ${rootDir})`);
+console.error(`ai-filedrop-pilot MCP server running (bucket: ${bucket}, prefix: ${prefix})`);

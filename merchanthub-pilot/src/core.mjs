@@ -1,42 +1,41 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { createStorxClient, getJson, putJson } from './storx.mjs';
 
 function catalogId(merchantId, sku) {
   return `${merchantId}:${sku}`;
 }
 
 /**
- * ProductCatalog - local pilot store for AI-ready product catalogs
- * (issue #6): merchants publish approved product listings (media, specs,
- * pricing, availability, warranty/returns) so AI shopping agents can
- * discover them. The record shape is kept close to the Universal Commerce
- * Protocol (UCP) field names the issue names, so it can later be mapped
- * onto a Shopify/WooCommerce export without reshaping.
+ * ProductCatalog - AI-ready product catalog storage (issue #6): merchants
+ * publish approved product listings (media, specs, pricing, availability,
+ * warranty/returns) so AI shopping agents can discover them. The record
+ * shape is kept close to the Universal Commerce Protocol (UCP) field
+ * names the issue names, so it can later be mapped onto a
+ * Shopify/WooCommerce export without reshaping.
  *
- * Demo-mode only: the catalog lives in a JSON file on local disk, not in a
- * StorX bucket, following the same pattern as safesave-pilot.
+ * Backed by a real StorX bucket via the S3-compatible API (same client
+ * pattern as index.js). The whole catalog lives as one JSON object at
+ * `${prefix}/catalog.json` in the given bucket.
  */
 export class ProductCatalog {
-  constructor(rootDir) {
-    this.rootDir = rootDir;
-    this.storePath = join(rootDir, 'catalog.json');
+  constructor(bucket, { prefix = 'merchanthub', client } = {}) {
+    if (!bucket) throw new Error('bucket is required');
+    this.bucket = bucket;
+    this.prefix = prefix;
+    this.storeKey = `${prefix}/catalog.json`;
+    this._client = client;
   }
 
-  async _ensureRoot() {
-    if (!existsSync(this.rootDir)) await mkdir(this.rootDir, { recursive: true });
+  get client() {
+    if (!this._client) this._client = createStorxClient();
+    return this._client;
   }
 
   async _load() {
-    await this._ensureRoot();
-    if (!existsSync(this.storePath)) return [];
-    const raw = await readFile(this.storePath, 'utf8');
-    return raw.trim() ? JSON.parse(raw) : [];
+    return (await getJson(this.client, this.bucket, this.storeKey)) ?? [];
   }
 
   async _save(entries) {
-    await this._ensureRoot();
-    await writeFile(this.storePath, JSON.stringify(entries, null, 2), 'utf8');
+    await putJson(this.client, this.bucket, this.storeKey, entries);
   }
 
   async upsertProduct(merchantId, product) {

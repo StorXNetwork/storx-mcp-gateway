@@ -10,9 +10,8 @@ It does not reimplement anything: it imports each pilot's existing
 `ai-backup-pilot`, `merchanthub-pilot`, `ai-proof-pilot`, `filedrop-pilot`,
 `knowledgevault-pilot`, `datamarket-pilot`, as siblings of this folder) and
 registers all of their tools on one `Server` instance. Each pilot keeps its
-own independent on-disk store and env var for its root directory, exactly
-as it has as a standalone server — nothing about the individual pilots
-changes.
+own independent StorX bucket key prefix and env var, exactly as it has as
+a standalone server — nothing about the individual pilots changes.
 
 Tool names are namespaced per pilot so there is no overlap:
 
@@ -31,14 +30,21 @@ Tool names are namespaced per pilot so there is no overlap:
 
 ## Status
 
-Pilot / demo mode only, same as every module it wraps: local disk, no
-network, not wired into the main gateway (`index.js`).
+Backed by a real StorX bucket via the S3-compatible API — the same
+`S3Client`/credentials pattern as `index.js`. All 8 pilots write into one
+bucket (`ai-storage-pilots` by default), each under its own key prefix.
+Not wired into the main gateway (`index.js`).
+
+Configuration (env vars, same `.env` as the main gateway):
+- `STORX_ACCESS_KEY` / `STORX_SECRET_KEY` — required.
+- `STORX_ENDPOINT` — defaults to `https://gateway.storx.io`.
+- `STORX_BUCKET` — defaults to `ai-storage-pilots`.
 
 ## Usage
 
-Run the tests (spins up every pilot's store in an isolated temp directory,
-no `npm install` needed beyond the repo root's existing
-`@modelcontextprotocol/sdk`):
+Run the tests (every pilot's store is swapped for an in-memory fake S3
+client, no real network/credentials needed, no `npm install` beyond the
+repo root's existing `@modelcontextprotocol/sdk`):
 
 ```bash
 cd ai-storage-pilots-mcp
@@ -71,6 +77,7 @@ Or point an MCP client (e.g. Claude Desktop) at it via
 }
 ```
 
-Each pilot's store root directory can still be overridden independently:
-`RECEIPTVAULT_ROOT`, `AI_MEMORY_ROOT`, `AI_BACKUP_ROOT`, `MERCHANTHUB_ROOT`,
-`AI_PROOF_ROOT`, `FILEDROP_ROOT`, `KNOWLEDGEVAULT_ROOT`, `DATAMARKET_ROOT`.
+Each pilot's key prefix inside the bucket can still be overridden
+independently: `RECEIPTVAULT_PREFIX`, `AI_MEMORY_PREFIX`,
+`AI_BACKUP_PREFIX`, `MERCHANTHUB_PREFIX`, `AI_PROOF_PREFIX`,
+`FILEDROP_PREFIX`, `KNOWLEDGEVAULT_PREFIX`, `DATAMARKET_PREFIX`.

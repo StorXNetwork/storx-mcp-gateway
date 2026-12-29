@@ -1,17 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { DataMarket } from '../src/core.mjs';
+import { FakeS3Client } from './fakeS3.mjs';
 
 async function withMarket(fn) {
-  const dir = await mkdtemp(join(tmpdir(), 'datamarket-test-'));
-  try {
-    await fn(new DataMarket(dir));
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+  await fn(new DataMarket('test-bucket', { prefix: 'datamarket-test', client: new FakeS3Client() }));
 }
 
 test('publishVersion creates a listing on first publish, versions on repeat', () =>
@@ -44,9 +37,9 @@ test('verifyVersion detects corrupted stored content', () =>
     await market.publishVersion('pub-1', 'ds-1', { content: 'hello' });
     assert.equal((await market.verifyVersion('ds-1', 1)).intact, true);
 
-    const listings = await market._loadJson(market.listingsPath);
+    const listings = await market._loadJson(market.listingsKey);
     listings.find((l) => l.datasetId === 'ds-1').versions[0].content = 'tampered';
-    await market._saveJson(market.listingsPath, listings);
+    await market._saveJson(market.listingsKey, listings);
 
     assert.equal((await market.verifyVersion('ds-1', 1)).intact, false);
   }));

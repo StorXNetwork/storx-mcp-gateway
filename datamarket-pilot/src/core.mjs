@@ -1,7 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { createStorxClient, getJson, putJson } from './storx.mjs';
 
 function sha256(text) {
   return createHash('sha256').update(text).digest('hex');
@@ -12,47 +10,48 @@ function isExpired(grant) {
 }
 
 /**
- * DataMarket - local pilot implementation of secure dataset distribution
- * for AI applications (issue #10): authorized listings, versioned storage
- * with SHA-256 integrity verification, temporary scoped access grants with
- * license/usage restrictions, and download history/analytics.
+ * DataMarket - secure dataset distribution for AI applications (issue
+ * #10): authorized listings, versioned storage with SHA-256 integrity
+ * verification, temporary scoped access grants with license/usage
+ * restrictions, and download history/analytics.
  *
  * Custody of payment/settlement for a dataset's sale is explicitly out of
  * scope, as the issue specifies; this only governs who may fetch which
  * version of which dataset, and records that they did.
  *
- * Demo-mode only: listings, grants and download history live in JSON files
- * on local disk, not in a StorX bucket, following the same pattern as
- * safesave-pilot.
+ * Backed by a real StorX bucket via the S3-compatible API (same client
+ * pattern as index.js). Listings, grants and download history each live as
+ * one JSON object (`${prefix}/listings.json`, `${prefix}/grants.json`,
+ * `${prefix}/history.json`) in the given bucket.
  */
 export class DataMarket {
-  constructor(rootDir) {
-    this.rootDir = rootDir;
-    this.listingsPath = join(rootDir, 'listings.json');
-    this.grantsPath = join(rootDir, 'grants.json');
-    this.historyPath = join(rootDir, 'history.json');
+  constructor(bucket, { prefix = 'datamarket', client } = {}) {
+    if (!bucket) throw new Error('bucket is required');
+    this.bucket = bucket;
+    this.prefix = prefix;
+    this.listingsKey = `${prefix}/listings.json`;
+    this.grantsKey = `${prefix}/grants.json`;
+    this.historyKey = `${prefix}/history.json`;
+    this._client = client;
   }
 
-  async _ensureRoot() {
-    if (!existsSync(this.rootDir)) await mkdir(this.rootDir, { recursive: true });
+  get client() {
+    if (!this._client) this._client = createStorxClient();
+    return this._client;
   }
 
-  async _loadJson(path) {
-    await this._ensureRoot();
-    if (!existsSync(path)) return [];
-    const raw = await readFile(path, 'utf8');
-    return raw.trim() ? JSON.parse(raw) : [];
+  async _loadJson(key) {
+    return (await getJson(this.client, this.bucket, key)) ?? [];
   }
 
-  async _saveJson(path, data) {
-    await this._ensureRoot();
-    await writeFile(path, JSON.stringify(data, null, 2), 'utf8');
+  async _saveJson(key, data) {
+    await putJson(this.client, this.bucket, key, data);
   }
 
   /** Publish a new dataset listing, or a new version of an existing one. */
   async publishVersion(publisherId, datasetId, { title, description, license, content } = {}) {
     if (content === undefined) throw new Error('content is required');
-    const listings = await this._loadJson(this.listingsPath);
+    const listings = await this._loadJson(this.listingsKey);
     let listing = listings.find((l) => l.datasetId === datasetId);
     const hash = sha256(content);
     const now = new Date().toISOString();
@@ -73,7 +72,7 @@ export class DataMarket {
 
     const version = listing.versions.length + 1;
     listing.versions.push({ version, content, hash, license: license ?? listing.license, publishedAt: now });
-    await this._saveJson(this.listingsPath, listings);
+    await this._saveJson(this.listingsKey, listings);
     return { listing: this._publicListing(listing), version };
   }
 
@@ -83,20 +82,20 @@ export class DataMarket {
   }
 
   async listListings({ publisherId } = {}) {
-    let listings = await this._loadJson(this.listingsPath);
+    let listings = await this._loadJson(this.listingsKey);
     if (publisherId) listings = listings.filter((l) => l.publisherId === publisherId);
     return listings.map((l) => this._publicListing(l));
   }
 
   async getListing(datasetId) {
-    const listings = await this._loadJson(this.listingsPath);
+    const listings = await this._loadJson(this.listingsKey);
     const listing = listings.find((l) => l.datasetId === datasetId);
     return listing ? this._publicListing(listing) : null;
   }
 
   /** Verify a published version's stored content still matches its recorded hash. */
   async verifyVersion(datasetId, version) {
-    const listings = await this._loadJson(this.listingsPath);
+    const listings = await this._loadJson(this.listingsKey);
     const listing = listings.find((l) => l.datasetId === datasetId);
     if (!listing) return { found: false, intact: false };
     const v = listing.versions.find((ver) => ver.version === version);
@@ -114,7 +113,7 @@ export class DataMarket {
       throw new Error(`version ${resolvedVersion} does not exist for dataset ${datasetId}`);
     }
 
-    const grants = await this._loadJson(this.grantsPath);
+    const grants = await this._loadJson(this.grantsKey);
     const grant = {
       token: randomUUID(),
       datasetId,
@@ -128,36 +127,36 @@ export class DataMarket {
       revoked: false,
     };
     grants.push(grant);
-    await this._saveJson(this.grantsPath, grants);
+    await this._saveJson(this.grantsKey, grants);
     return grant;
   }
 
   async revokeAccess(token) {
-    const grants = await this._loadJson(this.grantsPath);
+    const grants = await this._loadJson(this.grantsKey);
     const grant = grants.find((g) => g.token === token);
     if (!grant) return false;
     grant.revoked = true;
-    await this._saveJson(this.grantsPath, grants);
+    await this._saveJson(this.grantsKey, grants);
     return true;
   }
 
   /** Fetch dataset content through a scoped grant, recording the download for analytics. */
   async download(token) {
-    const grants = await this._loadJson(this.grantsPath);
+    const grants = await this._loadJson(this.grantsKey);
     const grant = grants.find((g) => g.token === token);
     if (!grant) throw new Error('access grant not found');
     if (grant.revoked) throw new Error('access grant has been revoked');
     if (isExpired(grant)) throw new Error('access grant has expired');
     if (grant.downloadCount >= grant.maxDownloads) throw new Error('download limit reached for this grant');
 
-    const listings = await this._loadJson(this.listingsPath);
+    const listings = await this._loadJson(this.listingsKey);
     const listing = listings.find((l) => l.datasetId === grant.datasetId);
     const v = listing.versions.find((ver) => ver.version === grant.version);
 
     grant.downloadCount += 1;
-    await this._saveJson(this.grantsPath, grants);
+    await this._saveJson(this.grantsKey, grants);
 
-    const history = await this._loadJson(this.historyPath);
+    const history = await this._loadJson(this.historyKey);
     history.push({
       datasetId: grant.datasetId,
       version: grant.version,
@@ -165,13 +164,13 @@ export class DataMarket {
       license: grant.license,
       at: new Date().toISOString(),
     });
-    await this._saveJson(this.historyPath, history);
+    await this._saveJson(this.historyKey, history);
 
     return { datasetId: grant.datasetId, version: grant.version, license: grant.license, content: v.content };
   }
 
   async downloadHistory({ datasetId } = {}) {
-    let history = await this._loadJson(this.historyPath);
+    let history = await this._loadJson(this.historyKey);
     if (datasetId) history = history.filter((h) => h.datasetId === datasetId);
     return history;
   }

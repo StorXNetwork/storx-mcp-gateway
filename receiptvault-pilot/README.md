@@ -11,20 +11,26 @@ stores records *about* purchases, not the purchases themselves.
 
 ## Status
 
-Pilot / demo mode only, following the same pattern as `safesave-pilot/`:
-records are kept in a local JSON ledger on disk
-(`~/.storx-receiptvault-pilot/ledger.json` by default, override with
-`RECEIPTVAULT_ROOT`). It is **not** wired to a live StorX bucket and is not
-integrated into the main gateway (`index.js`) — it is a standalone companion
-project, same as the SafeSave pilot, until storage-backed persistence is
-reviewed.
+Backed by a real StorX bucket via the S3-compatible API — the same
+`S3Client`/credentials pattern as `index.js`. The whole ledger lives as one
+JSON object at `<prefix>/ledger.json` in the bucket. Not yet integrated
+into the main gateway (`index.js`); it's a standalone companion module,
+same as `safesave-pilot/`.
+
+Configuration (env vars, same `.env` as the main gateway):
+- `STORX_ACCESS_KEY` / `STORX_SECRET_KEY` — required.
+- `STORX_ENDPOINT` — defaults to `https://gateway.storx.io`.
+- `STORX_BUCKET` — defaults to `ai-storage-pilots` (shared across all 8 pilots).
+- `RECEIPTVAULT_PREFIX` — defaults to `receiptvault` (key prefix inside the bucket).
 
 ## Layout
 
+- `src/storx.mjs` — StorX S3 client + get/put JSON helpers.
 - `src/core.mjs` — `ReceiptVault` class: store/get/list/verify/exportCsv.
 - `src/mcp_server.mjs` — MCP server exposing `receipt_store`, `receipt_get`,
   `receipt_list`, `receipt_verify`, `receipt_export_csv` over stdio.
-- `test/test.mjs` — unit tests (`node --test test/`).
+- `test/fakeS3.mjs` — in-memory fake S3 client so tests run with no network/credentials.
+- `test/core.test.mjs` — unit tests (`node --test test/*.test.mjs`).
 
 ## Usage
 

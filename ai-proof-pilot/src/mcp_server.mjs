@@ -7,12 +7,11 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { ProofStore } from './core.mjs';
 
-const rootDir = process.env.AI_PROOF_ROOT || join(homedir(), '.storx-ai-proof-pilot');
-const proofs = new ProofStore(rootDir);
+const bucket = process.env.STORX_BUCKET || 'ai-storage-pilots';
+const prefix = process.env.AI_PROOF_PREFIX || 'ai-proof';
+const proofs = new ProofStore(bucket, { prefix });
 
 const TOOLS = [
   {
@@ -140,4 +139,4 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error(`ai-proof-pilot MCP server running (store: ${rootDir})`);
+console.error(`ai-proof-pilot MCP server running (bucket: ${bucket}, prefix: ${prefix})`);

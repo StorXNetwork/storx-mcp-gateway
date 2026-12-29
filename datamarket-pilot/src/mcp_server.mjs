@@ -7,12 +7,11 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from '@modelcontextprotocol/sdk/types.js';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
 import { DataMarket } from './core.mjs';
 
-const rootDir = process.env.DATAMARKET_ROOT || join(homedir(), '.storx-datamarket-pilot');
-const market = new DataMarket(rootDir);
+const bucket = process.env.STORX_BUCKET || 'ai-storage-pilots';
+const prefix = process.env.DATAMARKET_PREFIX || 'datamarket';
+const market = new DataMarket(bucket, { prefix });
 
 const TOOLS = [
   {
@@ -146,4 +145,4 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
 
 const transport = new StdioServerTransport();
 await server.connect(transport);
-console.error(`ai-datamarket-pilot MCP server running (store: ${rootDir})`);
+console.error(`ai-datamarket-pilot MCP server running (bucket: ${bucket}, prefix: ${prefix})`);

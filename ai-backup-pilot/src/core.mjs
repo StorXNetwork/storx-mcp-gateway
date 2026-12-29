@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, readdir, stat, copyFile, rm } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, readdir, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
+import { createStorxClient, getJson, putJson, getBytes, putBytes } from './storx.mjs';
 
 async function walk(dir, base = dir) {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -17,55 +18,58 @@ async function walk(dir, base = dir) {
   return files;
 }
 
-async function hashFile(path) {
-  const data = await readFile(path);
-  return createHash('sha256').update(data).digest('hex');
+function hashBytes(buf) {
+  return createHash('sha256').update(buf).digest('hex');
 }
 
 /**
- * BackupManager - local pilot implementation of scheduled backup/recovery
- * for AI workspaces (issue #5). Distinct from AI SafeSave: this snapshots a
- * whole approved workspace directory at a point in time, rather than
- * archiving individual generated items as they are produced.
+ * BackupManager - scheduled backup/recovery for AI workspaces (issue #5).
+ * Distinct from AI SafeSave: this snapshots a whole approved workspace
+ * directory at a point in time, rather than archiving individual generated
+ * items as they are produced.
  *
- * Demo-mode only: snapshots are copied onto local disk, not into a StorX
- * bucket, following the same pattern as safesave-pilot.
+ * Backed by a real StorX bucket via the S3-compatible API (same client
+ * pattern as index.js). The workspace being snapshotted/restored is a real
+ * local directory (that's what's being backed up); the snapshot content
+ * itself — manifests and file bytes — lives in the bucket under
+ * `${prefix}/snapshots/<id>/...`, with `${prefix}/index.json` and
+ * `${prefix}/notifications.json` as the summary index and event log.
  */
 export class BackupManager {
-  constructor(rootDir) {
-    this.rootDir = rootDir;
-    this.indexPath = join(rootDir, 'index.json');
-    this.notificationsPath = join(rootDir, 'notifications.json');
+  constructor(bucket, { prefix = 'ai-backup', client } = {}) {
+    if (!bucket) throw new Error('bucket is required');
+    this.bucket = bucket;
+    this.prefix = prefix;
+    this.indexKey = `${prefix}/index.json`;
+    this.notificationsKey = `${prefix}/notifications.json`;
+    this._client = client;
   }
 
-  async _ensureRoot() {
-    if (!existsSync(this.rootDir)) await mkdir(this.rootDir, { recursive: true });
+  get client() {
+    if (!this._client) this._client = createStorxClient();
+    return this._client;
+  }
+
+  _snapshotKey(id, suffix) {
+    return `${this.prefix}/snapshots/${id}/${suffix}`;
   }
 
   async _loadIndex() {
-    await this._ensureRoot();
-    if (!existsSync(this.indexPath)) return [];
-    const raw = await readFile(this.indexPath, 'utf8');
-    return raw.trim() ? JSON.parse(raw) : [];
+    return (await getJson(this.client, this.bucket, this.indexKey)) ?? [];
   }
 
   async _saveIndex(entries) {
-    await this._ensureRoot();
-    await writeFile(this.indexPath, JSON.stringify(entries, null, 2), 'utf8');
+    await putJson(this.client, this.bucket, this.indexKey, entries);
   }
 
   async _notify(event) {
-    await this._ensureRoot();
-    const notifications = existsSync(this.notificationsPath)
-      ? JSON.parse(await readFile(this.notificationsPath, 'utf8'))
-      : [];
+    const notifications = (await getJson(this.client, this.bucket, this.notificationsKey)) ?? [];
     notifications.push({ ...event, at: new Date().toISOString() });
-    await writeFile(this.notificationsPath, JSON.stringify(notifications, null, 2), 'utf8');
+    await putJson(this.client, this.bucket, this.notificationsKey, notifications);
   }
 
   async notifications() {
-    if (!existsSync(this.notificationsPath)) return [];
-    return JSON.parse(await readFile(this.notificationsPath, 'utf8'));
+    return (await getJson(this.client, this.bucket, this.notificationsKey)) ?? [];
   }
 
   /** Take a versioned snapshot of an approved workspace directory. */
@@ -75,16 +79,12 @@ export class BackupManager {
     const relFiles = await walk(workspaceDir);
     const manifest = [];
     const id = randomUUID();
-    const snapshotDir = join(this.rootDir, 'snapshots', id);
-    await mkdir(snapshotDir, { recursive: true });
 
     for (const rel of relFiles) {
-      const src = join(workspaceDir, rel);
-      const [hash, { size }] = await Promise.all([hashFile(src), stat(src)]);
-      const dest = join(snapshotDir, rel);
-      await mkdir(dirname(dest), { recursive: true });
-      await copyFile(src, dest);
-      manifest.push({ path: rel, hash, size });
+      const buf = await readFile(join(workspaceDir, rel));
+      const hash = hashBytes(buf);
+      await putBytes(this.client, this.bucket, this._snapshotKey(id, rel), buf);
+      manifest.push({ path: rel, hash, size: buf.length });
     }
 
     const index = await this._loadIndex();
@@ -100,7 +100,7 @@ export class BackupManager {
       parentId: previous?.id ?? null,
       manifest,
     };
-    await writeFile(join(snapshotDir, 'manifest.json'), JSON.stringify(record, null, 2), 'utf8');
+    await putJson(this.client, this.bucket, this._snapshotKey(id, 'manifest.json'), record);
 
     index.push({
       id,
@@ -122,9 +122,7 @@ export class BackupManager {
   }
 
   async get(id) {
-    const manifestPath = join(this.rootDir, 'snapshots', id, 'manifest.json');
-    if (!existsSync(manifestPath)) return null;
-    return JSON.parse(await readFile(manifestPath, 'utf8'));
+    return getJson(this.client, this.bucket, this._snapshotKey(id, 'manifest.json'));
   }
 
   /** Incremental diff of this snapshot against its parent (added/modified/removed). */
@@ -149,11 +147,10 @@ export class BackupManager {
   async verify(id) {
     const record = await this.get(id);
     if (!record) return { id, found: false, intact: false };
-    const snapshotDir = join(this.rootDir, 'snapshots', id);
     const files = [];
     for (const f of record.manifest) {
-      const path = join(snapshotDir, f.path);
-      const intact = existsSync(path) && (await hashFile(path)) === f.hash;
+      const buf = await getBytes(this.client, this.bucket, this._snapshotKey(id, f.path));
+      const intact = buf !== null && hashBytes(buf) === f.hash;
       files.push({ path: f.path, intact });
     }
     return { id, found: true, intact: files.every((f) => f.intact), files };
@@ -166,11 +163,11 @@ export class BackupManager {
     if (dryRun) {
       return { id, targetDir, dryRun: true, files: record.manifest.map((f) => f.path) };
     }
-    const snapshotDir = join(this.rootDir, 'snapshots', id);
     for (const f of record.manifest) {
+      const buf = await getBytes(this.client, this.bucket, this._snapshotKey(id, f.path));
       const dest = join(targetDir, f.path);
       await mkdir(dirname(dest), { recursive: true });
-      await copyFile(join(snapshotDir, f.path), dest);
+      await writeFile(dest, buf);
     }
     await this._notify({ type: 'backup_restored', id, targetDir, fileCount: record.manifest.length });
     return { id, targetDir, dryRun: false, files: record.manifest.map((f) => f.path) };
@@ -185,9 +182,9 @@ export class BackupManager {
     const toDelete = group.slice(keep);
     const deletedIds = new Set(toDelete.map((e) => e.id));
 
-    for (const id of deletedIds) {
-      await rm(join(this.rootDir, 'snapshots', id), { recursive: true, force: true });
-    }
+    // Note: this removes the deleted snapshots from the index; their
+    // underlying objects are left in the bucket (StorX access here is
+    // upload/overwrite-oriented, same conservative posture as SafeSave).
     const next = index.filter((e) => !deletedIds.has(e.id));
     await this._saveIndex(next);
     if (deletedIds.size) await this._notify({ type: 'backup_pruned', workspaceDir, deleted: [...deletedIds] });

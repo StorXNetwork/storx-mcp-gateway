@@ -1,37 +1,34 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { createStorxClient, getJson, putJson } from './storx.mjs';
 
 /**
- * AgentMemory - local pilot store for persistent, portable AI agent memory
- * (issue #4): approved preferences and summaries, scoped per agent/platform,
- * with full user control to inspect, export, edit and delete entries.
+ * AgentMemory - persistent, portable AI agent memory (issue #4): approved
+ * preferences and summaries, scoped per agent/platform, with full user
+ * control to inspect, export, edit and delete entries.
  *
- * Demo-mode only: entries live in a JSON file on local disk, not in a StorX
- * bucket, following the same pattern as safesave-pilot.
+ * Backed by a real StorX bucket via the S3-compatible API (same client
+ * pattern as index.js). All entries live as one JSON object at
+ * `${prefix}/memory.json` in the given bucket.
  */
 export class AgentMemory {
-  constructor(rootDir) {
-    this.rootDir = rootDir;
-    this.storePath = join(rootDir, 'memory.json');
+  constructor(bucket, { prefix = 'ai-memory', client } = {}) {
+    if (!bucket) throw new Error('bucket is required');
+    this.bucket = bucket;
+    this.prefix = prefix;
+    this.storeKey = `${prefix}/memory.json`;
+    this._client = client;
   }
 
-  async _ensureRoot() {
-    if (!existsSync(this.rootDir)) {
-      await mkdir(this.rootDir, { recursive: true });
-    }
+  get client() {
+    if (!this._client) this._client = createStorxClient();
+    return this._client;
   }
 
   async _load() {
-    await this._ensureRoot();
-    if (!existsSync(this.storePath)) return [];
-    const raw = await readFile(this.storePath, 'utf8');
-    return raw.trim() ? JSON.parse(raw) : [];
+    return (await getJson(this.client, this.bucket, this.storeKey)) ?? [];
   }
 
   async _save(entries) {
-    await this._ensureRoot();
-    await writeFile(this.storePath, JSON.stringify(entries, null, 2), 'utf8');
+    await putJson(this.client, this.bucket, this.storeKey, entries);
   }
 
   /**

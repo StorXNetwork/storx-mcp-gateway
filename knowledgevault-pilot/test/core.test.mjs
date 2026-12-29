@@ -1,17 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { KnowledgeVault } from '../src/core.mjs';
+import { FakeS3Client } from './fakeS3.mjs';
 
 async function withVault(fn) {
-  const dir = await mkdtemp(join(tmpdir(), 'kv-test-'));
-  try {
-    await fn(new KnowledgeVault(dir));
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+  await fn(new KnowledgeVault('test-bucket', { prefix: 'kv-test', client: new FakeS3Client() }));
 }
 
 test('first writer becomes owner and can read their own document', () =>

@@ -4,14 +4,21 @@ import { mkdtemp, rm, mkdir, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BackupManager } from '../src/core.mjs';
+import { FakeS3Client } from './fakeS3.mjs';
+import { putBytes } from '../src/storx.mjs';
 
 async function withFixture(fn) {
   const base = await mkdtemp(join(tmpdir(), 'ai-backup-test-'));
   const workspaceDir = join(base, 'workspace');
-  const storeDir = join(base, 'store');
   await mkdir(workspaceDir, { recursive: true });
+  const client = new FakeS3Client();
   try {
-    await fn({ backups: new BackupManager(storeDir), workspaceDir, base });
+    await fn({
+      backups: new BackupManager('test-bucket', { prefix: 'ai-backup-test', client }),
+      client,
+      workspaceDir,
+      base,
+    });
   } finally {
     await rm(base, { recursive: true, force: true });
   }
@@ -45,13 +52,12 @@ test('second snapshot records parentId and diff shows changes', () =>
   }));
 
 test('verify detects corrupted snapshot content', () =>
-  withFixture(async ({ backups, workspaceDir }) => {
+  withFixture(async ({ backups, client, workspaceDir }) => {
     await writeFile(join(workspaceDir, 'a.txt'), 'hello');
     const snap = await backups.createSnapshot(workspaceDir);
     assert.equal((await backups.verify(snap.id)).intact, true);
 
-    const storedFile = join(backups.rootDir, 'snapshots', snap.id, 'a.txt');
-    await writeFile(storedFile, 'corrupted');
+    await putBytes(client, 'test-bucket', `ai-backup-test/snapshots/${snap.id}/a.txt`, Buffer.from('corrupted'));
     assert.equal((await backups.verify(snap.id)).intact, false);
   }));
 
