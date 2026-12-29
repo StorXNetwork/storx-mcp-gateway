@@ -178,3 +178,7 @@ If you need more advanced usage or want to run the server locally for developmen
 npm install
 npm start
 ```
+
+## Optional AI SafeSave pilot (review only)
+
+[StorX AI SafeSave](safesave-pilot/README.md) proposes a separate upload-only local MCP connector and Python/JavaScript SDKs for AI-generated files. It defaults to offline demo mode. The existing Node.js gateway, package, and commands are unchanged. **Maintain this as a separate staging pilot and complete the [independent acceptance checklist](safesave-pilot/INDEPENDENT_TEST_MATRIX.md) and [security requirements](safesave-pilot/SECURITY.md) before accepting or enabling live use.**
