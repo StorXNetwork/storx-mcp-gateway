@@ -1,0 +1,19 @@
+{
+  "name": "@storxnetwork/ai-datamarket-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pilot implementation of AI DataMarket (issue #10): secure dataset distribution for AI applications",
+  "bin": {
+    "datamarket-mcp": "./src/mcp_server.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^0.4.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
