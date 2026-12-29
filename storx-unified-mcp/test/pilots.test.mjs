@@ -11,12 +11,12 @@ import { FileDrop } from '../../filedrop-pilot/src/core.mjs';
 import { KnowledgeVault } from '../../knowledgevault-pilot/src/core.mjs';
 import { DataMarket } from '../../datamarket-pilot/src/core.mjs';
 
-const { TOOLS, HANDLERS, stores, createServer } = await import('../src/server.mjs');
+const { TOOLS, HANDLERS, stores } = await import('../src/pilots.mjs');
 
 // Swap every store for one backed by an in-memory fake S3 client, so these
 // tests need no real network/credentials. HANDLERS looks up stores.<name>
 // at call time, so mutating the properties on the shared `stores` object
-// is enough — no need to touch server.mjs itself.
+// is enough — no need to touch pilots.mjs itself.
 const client = new FakeS3Client();
 const bucket = 'test-bucket';
 stores.receiptvault = new ReceiptVault(bucket, { prefix: 'receiptvault', client });
@@ -38,11 +38,6 @@ test('every tool has a registered handler, and vice versa', () => {
   const toolNames = new Set(TOOLS.map((t) => t.name));
   const handlerNames = new Set(Object.keys(HANDLERS));
   assert.deepEqual([...toolNames].sort(), [...handlerNames].sort());
-});
-
-test('createServer wires a Server with the combined tool list', () => {
-  const server = createServer();
-  assert.ok(server);
 });
 
 test('each pilot prefix is present, confirming the registry is complete', () => {

@@ -4,9 +4,6 @@
   "private": true,
   "type": "module",
   "description": "Pilot implementation of AI ReceiptVault (issue #3): secure receipt/invoice archive for agentic commerce",
-  "bin": {
-    "receiptvault-mcp": "./src/mcp_server.mjs"
-  },
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },

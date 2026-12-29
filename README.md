@@ -182,3 +182,7 @@ npm start
 ## Optional AI SafeSave pilot (review only)
 
 [StorX AI SafeSave](safesave-pilot/README.md) proposes a separate upload-only local MCP connector and Python/JavaScript SDKs for AI-generated files. It defaults to offline demo mode. The existing Node.js gateway, package, and commands are unchanged. **Maintain this as a separate staging pilot and complete the [independent acceptance checklist](safesave-pilot/INDEPENDENT_TEST_MATRIX.md) and [security requirements](safesave-pilot/SECURITY.md) before accepting or enabling live use.**
+
+## Other AI storage pilots (issues #3–#10) and running everything at once
+
+Eight additional pilots live as sibling folders (`receiptvault-pilot`, `ai-memory-pilot`, `ai-backup-pilot`, `merchanthub-pilot`, `ai-proof-pilot`, `filedrop-pilot`, `knowledgevault-pilot`, `datamarket-pilot`), one per feature-request issue. Each can run standalone via its own `core.mjs`, or all of them plus this gateway plus AI SafeSave can be reached through a single MCP connection — see [storx-unified-mcp](storx-unified-mcp/README.md).

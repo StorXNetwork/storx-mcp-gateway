@@ -4,9 +4,6 @@
   "private": true,
   "type": "module",
   "description": "Pilot implementation of AI Memory (issue #4): private, portable memory for AI agents",
-  "bin": {
-    "ai-memory-mcp": "./src/mcp_server.mjs"
-  },
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },

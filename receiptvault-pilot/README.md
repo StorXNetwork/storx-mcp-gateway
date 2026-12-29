@@ -27,8 +27,6 @@ Configuration (env vars, same `.env` as the main gateway):
 
 - `src/storx.mjs` — StorX S3 client + get/put JSON helpers.
 - `src/core.mjs` — `ReceiptVault` class: store/get/list/verify/exportCsv.
-- `src/mcp_server.mjs` — MCP server exposing `receipt_store`, `receipt_get`,
-  `receipt_list`, `receipt_verify`, `receipt_export_csv` over stdio.
 - `test/fakeS3.mjs` — in-memory fake S3 client so tests run with no network/credentials.
 - `test/core.test.mjs` — unit tests (`node --test test/*.test.mjs`).
 
@@ -37,5 +35,5 @@ Configuration (env vars, same `.env` as the main gateway):
 ```bash
 npm install
 npm test
-node src/mcp_server.mjs
+node ../storx-unified-mcp/src/server.mjs   # runs this pilot as part of the unified server
 ```

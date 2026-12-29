@@ -4,9 +4,6 @@
   "private": true,
   "type": "module",
   "description": "Pilot implementation of AI FileDrop (issue #8): secure file exchange between agents and users",
-  "bin": {
-    "filedrop-mcp": "./src/mcp_server.mjs"
-  },
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },

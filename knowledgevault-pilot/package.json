@@ -4,9 +4,6 @@
   "private": true,
   "type": "module",
   "description": "Pilot implementation of AI Knowledge Vault (issue #9): private enterprise knowledge storage for AI",
-  "bin": {
-    "knowledgevault-mcp": "./src/mcp_server.mjs"
-  },
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },

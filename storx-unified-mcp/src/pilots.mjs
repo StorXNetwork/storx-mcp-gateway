@@ -1,12 +1,24 @@
-#!/usr/bin/env node
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import {
-  CallToolRequestSchema,
-  ErrorCode,
-  ListToolsRequestSchema,
-  McpError,
-} from '@modelcontextprotocol/sdk/types.js';
+// Tool/handler registry for the 8 AI storage pilots (GitHub issues #3-#10):
+// AI ReceiptVault, AI Memory, AI Backup, AI MerchantHub, AI Proof,
+// AI FileDrop, AI Knowledge Vault, AI DataMarket.
+//
+// This does not reimplement anything: it imports each pilot's existing
+// `core.mjs` class directly (as siblings of this repo's storx-unified-mcp
+// folder) and registers all of their tools for storx-unified-mcp/src/server.mjs
+// to expose in-process, alongside the main gateway and SafeSave, which run
+// as separate child processes (different product / different runtime).
+//
+// Each pilot keeps its own independent StorX bucket key prefix (same env
+// var names as before) and its own tool name prefix, so there is no overlap:
+//   receipt_*   -> AI ReceiptVault   (#3)
+//   memory_*    -> AI Memory         (#4)
+//   backup_*    -> AI Backup         (#5)
+//   catalog_*   -> AI MerchantHub    (#6)
+//   proof_*     -> AI Proof          (#7)
+//   filedrop_*  -> AI FileDrop       (#8)
+//   kv_*        -> AI Knowledge Vault(#9)
+//   dataset_*   -> AI DataMarket     (#10)
+
 import { ReceiptVault } from '../../receiptvault-pilot/src/core.mjs';
 import { AgentMemory } from '../../ai-memory-pilot/src/core.mjs';
 import { BackupManager } from '../../ai-backup-pilot/src/core.mjs';
@@ -16,31 +28,9 @@ import { FileDrop } from '../../filedrop-pilot/src/core.mjs';
 import { KnowledgeVault } from '../../knowledgevault-pilot/src/core.mjs';
 import { DataMarket } from '../../datamarket-pilot/src/core.mjs';
 
-/**
- * Single unified MCP server combining every pilot module (issues #3-#10)
- * into one process, so a single MCP connection can exercise all of them
- * instead of launching eight separate servers.
- *
- * Each pilot keeps its own independent StorX bucket key prefix (same env
- * var names as its standalone server, so nothing changes for anyone
- * already using one directly), and its own tool name prefix, so there is
- * no overlap between them:
- *   receipt_*   -> AI ReceiptVault   (#3)
- *   memory_*    -> AI Memory         (#4)
- *   backup_*    -> AI Backup         (#5)
- *   catalog_*   -> AI MerchantHub    (#6)
- *   proof_*     -> AI Proof          (#7)
- *   filedrop_*  -> AI FileDrop       (#8)
- *   kv_*        -> AI Knowledge Vault(#9)
- *   dataset_*   -> AI DataMarket     (#10)
- *
- * Backed by a real StorX bucket via the S3-compatible API (same client
- * pattern as index.js), not integrated into the main gateway (index.js).
- */
-
 const bucket = process.env.STORX_BUCKET || 'ai-storage-pilots';
 
-const stores = {
+export const stores = {
   receiptvault: new ReceiptVault(bucket, { prefix: process.env.RECEIPTVAULT_PREFIX || 'receiptvault' }),
   memory: new AgentMemory(bucket, { prefix: process.env.AI_MEMORY_PREFIX || 'ai-memory' }),
   backup: new BackupManager(bucket, { prefix: process.env.AI_BACKUP_PREFIX || 'ai-backup' }),
@@ -51,7 +41,7 @@ const stores = {
   dataset: new DataMarket(bucket, { prefix: process.env.DATAMARKET_PREFIX || 'datamarket' }),
 };
 
-const TOOLS = [
+export const TOOLS = [
   // --- AI ReceiptVault (#3) ---
   {
     name: 'receipt_store',
@@ -506,7 +496,7 @@ const TOOLS = [
   },
 ];
 
-const HANDLERS = {
+export const HANDLERS = {
   receipt_store: (a) => stores.receiptvault.store(a),
   receipt_get: (a) => stores.receiptvault.get(a.id),
   receipt_list: (a) => stores.receiptvault.list(a),
@@ -567,36 +557,3 @@ const HANDLERS = {
   dataset_download_history: (a) => stores.dataset.downloadHistory(a),
   dataset_analytics: (a) => stores.dataset.analytics(a.datasetId),
 };
-
-export function createServer() {
-  const server = new Server(
-    { name: 'ai-storage-pilots-mcp', version: '0.1.0' },
-    { capabilities: { tools: {} } }
-  );
-
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOLS }));
-
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
-    const { name, arguments: args = {} } = request.params;
-    const handler = HANDLERS[name];
-    if (!handler) throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${name}`);
-    try {
-      const result = await handler(args);
-      return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] };
-    } catch (err) {
-      if (err instanceof McpError) throw err;
-      throw new McpError(ErrorCode.InternalError, err.message);
-    }
-  });
-
-  return server;
-}
-
-export { TOOLS, HANDLERS, stores };
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const server = createServer();
-  const transport = new StdioServerTransport();
-  await server.connect(transport);
-  console.error(`ai-storage-pilots-mcp running with ${TOOLS.length} tools from 8 pilots`);
-}

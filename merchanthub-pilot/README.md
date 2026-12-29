@@ -25,9 +25,6 @@ Configuration (env vars, same `.env` as the main gateway):
 
 - `src/storx.mjs` — StorX S3 client + get/put JSON helpers.
 - `src/core.mjs` — `ProductCatalog` class: upsert/get/list/delete/export.
-- `src/mcp_server.mjs` — MCP server exposing `catalog_upsert_product`,
-  `catalog_get_product`, `catalog_list_products`, `catalog_delete_product`,
-  `catalog_export` over stdio.
 - `test/fakeS3.mjs` — in-memory fake S3 client so tests run with no network/credentials.
 - `test/core.test.mjs` — unit tests (`node --test test/*.test.mjs`).
 
@@ -36,5 +33,5 @@ Configuration (env vars, same `.env` as the main gateway):
 ```bash
 npm install
 npm test
-node src/mcp_server.mjs
+node ../storx-unified-mcp/src/server.mjs   # runs this pilot as part of the unified server
 ```

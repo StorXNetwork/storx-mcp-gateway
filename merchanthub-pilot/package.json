@@ -4,9 +4,6 @@
   "private": true,
   "type": "module",
   "description": "Pilot implementation of AI MerchantHub (issue #6): AI-ready product catalog storage",
-  "bin": {
-    "merchanthub-mcp": "./src/mcp_server.mjs"
-  },
   "scripts": {
     "test": "node --test test/*.test.mjs"
   },
