@@ -24,7 +24,7 @@ when merged here:
 
 | Prefix       | Source                        | Issue |
 |--------------|--------------------------------|-------|
-| *(none)*     | Main gateway (`list_buckets`, `upload_object`, etc.) | — |
+| *(none)*     | Main gateway (`list_buckets`, `upload_object`, `delete_bucket`, `get_bucket_details`, `share_object`, etc.) | — |
 | `receipt_*`  | AI ReceiptVault                | #3    |
 | `memory_*`   | AI Memory                       | #4    |
 | `backup_*`   | AI Backup                       | #5    |
@@ -35,7 +35,42 @@ when merged here:
 | `dataset_*`  | AI DataMarket                   | #10   |
 | `save_generated_text` | AI SafeSave            | #1    |
 
-61 tools in total (8 gateway + 52 pilots + 1 SafeSave).
+66 tools in total (13 gateway + 52 pilots + 1 SafeSave).
+
+### Vault/object management (gateway)
+
+Beyond basic CRUD, the gateway also covers the closest MCP equivalents of a
+few actions from the `storx.io` web dashboard's bucket/object menus:
+
+| Dashboard action | Tool | Notes |
+|---|---|---|
+| Delete Vault | `delete_bucket` | Standard S3 `DeleteBucket`; bucket must be empty first. |
+| View Vault Details | `get_bucket_details` | Creation date, object count, total size (aggregated via listing — not a single API call). |
+| Share (object) | `share_object` | Time-limited pre-signed download URL (standard S3 feature), not a permanent public link. |
+| Share Vault / Publish Vault / Publish (object) / Set immutability | — not implemented | These aren't part of the plain S3 API this project talks to, and aren't publicly documented by StorX. Implementing them needs the actual request StorX's own dashboard sends (e.g. captured from your browser's Network tab while clicking the button), not a guess. |
+
+**Confirmation gate:** `delete_object`, `delete_bucket`, and `share_object`
+all require `confirm: true` to actually do anything. Called without it (the
+default), each one performs no action and instead returns a preview of what
+it *would* do — e.g. the object's size and last-modified date for a delete,
+or the expiry and public-download warning for a share — so a client always
+shows the user what's about to happen before it's irreversible or public.
+Call the same tool again with `confirm: true` to proceed. Verified live:
+an unconfirmed `delete_object` leaves the object in place, an unconfirmed
+`share_object` generates no URL at all, and an unconfirmed `delete_bucket`
+on a non-empty bucket explicitly warns that the delete would fail.
+
+Nested folders: any object key can contain `/` (e.g. `reports/2026/q1.pdf`).
+Pass `folderView: true` to `list_objects` to browse one level at a time
+(subfolders and files directly under `prefix`), like a file browser, instead
+of listing every object under it.
+
+To upload/download a whole local folder at once, including any number of
+nested subfolders, use `upload_folder` / `download_folder` instead of
+calling `upload_file`/`download_file` once per file. Verified live against a
+real bucket with a 2-folder, multi-level-deep test tree (6 files across 4
+nesting levels): all uploaded in one call, listed correctly at every depth,
+and downloaded back byte-for-byte identical.
 
 ## Configuration
 
