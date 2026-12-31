@@ -1,0 +1,20 @@
+{
+  "name": "@storxnetwork/storx-unified-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Single MCP connection aggregating the main StorX gateway (index.js), all 8 AI storage pilots (issues #3-#10, in-process via pilots.mjs), and the AI SafeSave pilot (issue #1, Python child process)",
+  "bin": {
+    "storx-unified-mcp": "./src/server.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^0.4.0",
+    "dotenv": "^16.5.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

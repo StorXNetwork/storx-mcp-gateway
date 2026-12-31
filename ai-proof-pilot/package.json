@@ -1,0 +1,16 @@
+{
+  "name": "@storxnetwork/ai-proof-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pilot implementation of AI Proof (issue #7): verifiable evidence for AI agent transactions",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^0.4.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

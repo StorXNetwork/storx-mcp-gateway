@@ -1,0 +1,16 @@
+{
+  "name": "@storxnetwork/ai-receiptvault-pilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pilot implementation of AI ReceiptVault (issue #3): secure receipt/invoice archive for agentic commerce",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^0.4.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

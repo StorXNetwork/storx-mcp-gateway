@@ -7,6 +7,9 @@
     "bin": {
         "storx-mcp-gateway": "./index.js"
     },
+    "engines": {
+        "node": ">=18"
+    },
     "scripts": {
         "start": "node index.js",
         "dev": "node --inspect index.js",
@@ -14,6 +17,8 @@
     },
     "dependencies": {
         "@aws-sdk/client-s3": "^3.654.0",
+        "@aws-sdk/lib-storage": "^3.1197.0",
+        "@aws-sdk/s3-request-presigner": "^3.1199.0",
         "@modelcontextprotocol/sdk": "^0.4.0",
         "dotenv": "^16.5.0"
     },
